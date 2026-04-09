@@ -1,0 +1,27 @@
+# Dependencies — reinstalled inside the image
+node_modules
+
+# Next.js build output (rebuilt inside the image)
+.next
+
+# Development & local config
+.env*.local
+*.env
+
+# Source control
+.git
+.gitignore
+
+# Editor / OS
+.DS_Store
+*.swp
+.vscode
+
+# Docs & meta
+README.md
+*.md
+
+# Tests
+__tests__
+*.test.ts
+*.spec.ts

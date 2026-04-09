@@ -1,36 +1,92 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Snip — URL Shortener
 
-## Getting Started
+A full-stack URL shortener with live click analytics, built to demonstrate a
+production-style Docker Compose setup.
 
-First, run the development server:
+## What it does
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- Paste any URL → get a short link (`/s/<6-char-slug>`)
+- Clicking the short link redirects to the original URL and increments a click counter
+- The links table auto-refreshes every 5 seconds to show live click counts
+
+## Stack
+
+| Layer     | Technology       | Purpose                         |
+|-----------|------------------|---------------------------------|
+| Frontend  | Next.js 16 (RSC) | UI, routing, API routes         |
+| Language  | TypeScript       | End-to-end type safety          |
+| Database  | PostgreSQL 16    | Persistent link storage         |
+| Cache     | Redis 7          | Per-slug click counters         |
+| Styling   | Tailwind CSS 4   | Dark-mode utility CSS           |
+| Container | Docker + Compose | Orchestration & reproducibility |
+
+## Docker architecture
+
+```
+┌─────────────────── snip-net (bridge) ───────────────────────┐
+│                                                              │
+│  ┌──────────────┐    ┌───────────────┐   ┌─────────────┐   │
+│  │  app :3000   │───▶│ postgres:5432 │   │ redis:6379  │   │
+│  │  (Next.js)   │    │  (pgdata ⬛)  │   │ (rdata ⬛)  │   │
+│  └──────────────┘    └───────────────┘   └─────────────┘   │
+│         ▲                                                    │
+└─────────┼────────────────────────────────────────────────────┘
+          │ :3000
+       browser
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **Named volumes** (`postgres_data`, `redis_data`) — data survives `docker compose down`
+- **Health checks** on both backing services — the app only starts once they're ready
+- **Non-root user** (`nextjs:nodejs`) inside the app container
+- **Multi-stage Dockerfile** — final image contains only the standalone server (~160 MB vs ~1 GB)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Running locally
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+**Prerequisites:** Docker Desktop (or Docker Engine + Compose v2)
 
-## Learn More
+```bash
+# Clone and enter the project
+git clone <repo-url>
+cd docker-experiment
 
-To learn more about Next.js, take a look at the following resources:
+# Build and start all three services
+docker compose up --build
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+# Open the app
+open http://localhost:3000
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+To stop and remove containers (volumes are preserved):
 
-## Deploy on Vercel
+```bash
+docker compose down
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+To also wipe the volumes (fresh database):
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+docker compose down -v
+```
+
+## Project structure
+
+```
+.
+├── app/
+│   ├── components/
+│   │   ├── ShortenForm.tsx   # Client component — URL input & result
+│   │   └── LinksTable.tsx    # Client component — live-updating link list
+│   ├── api/
+│   │   ├── shorten/route.ts  # POST  /api/shorten → create short link
+│   │   └── links/route.ts    # GET   /api/links   → list all links + clicks
+│   ├── s/[slug]/route.ts     # GET   /s/:slug     → redirect + increment click
+│   ├── layout.tsx
+│   └── page.tsx
+├── lib/
+│   ├── db.ts                 # PostgreSQL pool + schema init
+│   └── redis.ts              # ioredis singleton
+├── instrumentation.ts        # Runs initDb() on server startup
+├── Dockerfile                # 3-stage build: deps → builder → runner
+├── docker-compose.yml        # app + postgres + redis
+└── .dockerignore
+```
